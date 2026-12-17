@@ -1,5 +1,9 @@
 # What's new in Helpdesk
 
+## 0.1.1
+
+- When you make Helpdesk's window smaller, the windows inside it now shrink to fit, so no text gets cut off. Make it bigger again and they go back to the size you had.
+
 ## 0.1.0
 
 The first playable version.

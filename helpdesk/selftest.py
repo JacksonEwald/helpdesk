@@ -91,6 +91,15 @@ def run(app, window, folder) -> int:
         check("the handbook opens", wait(lambda: js("!!document.querySelector('.app-handbook')")))
 
         js("fetch('https://example.com/').then(() => window.__net = 'reached', () => window.__net = 'stopped')")
+        inside = """(() => { const d = document.querySelector('.desk').getBoundingClientRect();
+            return [...document.querySelectorAll('.win:not(.gone)')].every(w => { const r = w.getBoundingClientRect();
+            return r.left >= d.left - 1 && r.top >= d.top - 1 && r.right <= d.right + 1 && r.bottom <= d.bottom + 1; }); })()"""
+        big = window.size()
+        sizes = js("[...document.querySelectorAll('.win')].map(w => w.offsetWidth)")
+        window.resize(760, 520)
+        check("windows fit inside when Helpdesk gets small", wait(lambda: js(inside), 5))
+        window.resize(big)
+        check("they grow back when it gets big again", wait(lambda: js("[...document.querySelectorAll('.win')].map(w => w.offsetWidth)") == sizes, 5))
         # The web view refuses these itself. NoInternet would stop anything that got past it.
         stopped = wait(lambda: js("window.__net ?? null") == "stopped")
         js("(() => { const i = new Image(); i.onerror = () => window.__img = 'stopped'; i.onload = () => window.__img = 'reached'; i.src = 'https://example.com/favicon.ico'; return 1; })()")
