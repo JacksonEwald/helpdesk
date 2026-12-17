@@ -1,0 +1,177 @@
+name: Windows build
+
+# Runs when I push a version tag such as v0.2.0. A tag such as check-0.2.0 runs
+# all the same checks but publishes nothing.
+on:
+  push:
+    tags: ["v*", "check-*"]
+
+permissions:
+  contents: read
+
+jobs:
+  # The pretend server's tests compare the game's commands with real bash, so they run on Linux.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  build:
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Build the game
+        run: |
+          npm ci
+          npm run build
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Install
+        run: pip install -r requirements-dev.txt
+
+      - name: Package
+        run: |
+          pyinstaller --noconfirm --log-level WARN packaging/helpdesk.spec
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python -c "import json; from helpdesk import __version__ as v; assert v == json.load(open('package.json'))['version'], v; assert '${{ github.ref_name }}' in ('v' + v, 'check-' + v), v"
+          if ($LASTEXITCODE -ne 0) { throw "The tag and the program disagree about the version" }
+
+      - name: Make the installer
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
+          $version = "${{ github.ref_name }}" -replace "^(v|check-)", ""
+          & $iscc /Q "/DVersion=$version" packaging\installer.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      # GitHub's machines have no graphics card, so the web view draws in software here.
+      - name: Check the packaged program with a real keyboard
+        shell: pwsh
+        run: |
+          $out = "check-output/packaged"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $p = Start-Process "dist/Helpdesk/Helpdesk.exe" -ArgumentList "--selftest", $out -PassThru -RedirectStandardError "$out/errors.txt"
+          $null = $p.Handle
+          $ok = $p.WaitForExit(300000)
+          if (-not $ok) { $p.Kill(); "TIMED OUT" | Add-Content "$out/errors.txt" }
+          elseif ($p.ExitCode -ne 0) { $ok = $false; "exit code $($p.ExitCode)" | Add-Content "$out/errors.txt" }
+          Get-Content "$out/*.txt"
+          if (-not $ok) { exit 1 }
+
+      # Install it, run the installed copy, update over the top, then remove it.
+      - name: Check the installer
+        shell: pwsh
+        run: |
+          $setup = (Get-Item dist/Helpdesk-*-setup.exe).FullName
+          $app = "$env:LOCALAPPDATA\Programs\Helpdesk"
+          $link = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Helpdesk.lnk"
+          New-Item -ItemType Directory -Force check-output/installed | Out-Null
+          $log = "$pwd/check-output/installed/installer.txt"
+          function Run($file, $arguments, $seconds) {
+            $p = Start-Process $file -ArgumentList $arguments -PassThru
+            $null = $p.Handle
+            if (-not $p.WaitForExit($seconds * 1000)) { $p.Kill(); throw "$file took too long" }
+            if ($p.ExitCode -ne 0) { throw "$file gave exit code $($p.ExitCode)" }
+          }
+          function Check($name, $ok) {
+            "$(if ($ok) { 'PASS' } else { 'FAIL' })  $name" | Tee-Object -FilePath $log -Append
+            if (-not $ok) { throw $name }
+          }
+          Run $setup @("/VERYSILENT", "/NORESTART") 300
+          Check "installs without an administrator" (Test-Path "$app\Helpdesk.exe")
+          Check "is in the Start menu" (Test-Path $link)
+          Check "brings the licences" ((Test-Path "$app\LICENSE.txt") -and (Test-Path "$app\THIRD-PARTY-LICENSES.txt"))
+
+          Run "$app\Helpdesk.exe" @("--selftest", "check-output/installed") 600
+          Check "the installed program works" $true
+
+          "old" | Set-Content "$app\_internal\left-over.dll"
+          Run $setup @("/SILENT", "/NORESTART", "/UPDATE") 300
+          Start-Sleep 15
+          Check "an update clears out old files" (-not (Test-Path "$app\_internal\left-over.dll"))
+          $running = Get-Process Helpdesk -ErrorAction SilentlyContinue
+          Check "Helpdesk opens again after an update" ($null -ne $running)
+          $running | Stop-Process -Force
+          Start-Sleep 3
+
+          Run "$app\unins000.exe" @("/VERYSILENT", "/NORESTART") 120
+          Start-Sleep 5
+          Check "uninstalls" (-not (Test-Path "$app\Helpdesk.exe") -and -not (Test-Path $link))
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: check-output
+          path: check-output
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: dist/Helpdesk-*-setup.exe
+          compression-level: 0
+
+  publish:
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+
+      - uses: actions/checkout@v4
+        with:
+          path: code
+          persist-credentials: false
+
+      # Versions like 0.2.0b1 are marked as tests, and Check for updates skips them.
+      - name: Publish the installer
+        if: needs.build.result == 'success' && startsWith(github.ref_name, 'v')
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          base=$(sed -E 's/(a|b|rc)[0-9]+$//' <<< "$version")
+          awk -v want="## $base" '$0 == want {on=1; next} /^## / {on=0} on' code/CHANGELOG.md > notes.md
+          test -s notes.md
+          kind=""
+          case "$version" in *a*|*b*|*rc*) kind="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" files/installer/*.exe --repo "$GITHUB_REPOSITORY" \
+            $kind --title "Helpdesk $version" --notes-file notes.md
+
+      # The result goes to its own branch, so the lab can read it with plain git.
+      - name: Save the check results
+        if: always()
+        run: |
+          mkdir -p files/check-output
+          printf '%s\n' "tag: $GITHUB_REF_NAME" "commit: $GITHUB_SHA" "build: ${{ needs.build.result }}" "publish: ${{ job.status }}" > files/check-output/build.txt
+          ls -l files/installer >> files/check-output/build.txt 2>/dev/null || true
+          cd files/check-output
+          git init -q -b build-report
+          git add -A
+          git -c user.name=build -c user.email=build@localhost commit -qm "Windows build of $GITHUB_REF_NAME"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" build-report

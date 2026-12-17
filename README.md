@@ -21,37 +21,54 @@ Behind the terminal is a small pretend Linux server with files, permissions, use
 
 There's a handbook inside for people who have never used a terminal, and a relaxed mode with no clock.
 
-## Playing it
+It's a normal Windows program with its own window. It doesn't need the internet.
 
-You need a computer with a keyboard and a modern browser. For now you build it yourself, with [Node](https://nodejs.org) 24 or newer:
+## Install
 
-```
-npm install
-npm run build
-```
+1. Download the **setup.exe** file from the [newest release](https://github.com/JacksonEwald/helpdesk/releases/latest).
+2. Run it. You don't need an administrator password.
+3. If Windows says it protected your PC, click **More info**, then **Run anyway**. It says that because Helpdesk isn't signed, which costs money every year.
 
-Then open `dist/helpdesk.html`. It's one file and it works offline. A ready-made download comes with the first release.
+You need 64-bit Windows 10 or 11. On Linux, run it from the code (below).
 
-Your points are saved in your browser. A ticket you're in the middle of isn't, so finish it before you close the page.
+Your points are saved on your computer. A ticket you're in the middle of isn't, so finish it before you quit.
 
-## Spoilers
+**Help → Check for updates** looks for a newer version. That's the only time Helpdesk goes online.
 
-`src/tickets/` and `tests/` have every answer in them. If you want to play, don't read those.
+## Stuck?
+
+Each ticket has three hints. If you're still stuck, **Help → Answers** shows what was wrong and how to fix it. Seeing the answer to the ticket you're working on ends it with no points, and you can play it again later.
+
+`src/tickets/` and `tests/` have every answer in them too, so don't read those if you want to play.
 
 ## Working on it
 
 | Where | What |
 |---|---|
-| `src/sim/` | The pretend server. It knows nothing about the screen, so it can be tested without a browser |
+| `src/sim/` | The pretend server. It knows nothing about the screen, so it can be tested on its own |
 | `src/tickets/` | The company, and what breaks in each ticket |
 | `src/ui/`, `src/main.ts` | The desktop, the windows and the terminal |
+| `helpdesk/` | The program window and menus around the game (Python and Qt) |
+| `packaging/`, `.github/` | The Windows installer, built and checked by GitHub |
 | `docs/how-it-works.md` | How the server works, and how to add a ticket |
 
+To run it from the code you need [Node](https://nodejs.org) 24 or newer and Python 3.12:
+
 ```
-npm run dev       play it while you change it
+npm install
+npm run build
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python -m helpdesk
+```
+
+```
+npm run dev       work on the game with live reload (in a web browser, for development only)
 npm test          the server, the commands against real bash, and every ticket (Linux)
-npm run smoke     play the first ticket in a real browser (build first)
+python -m helpdesk --selftest check-output    play a little of the real program with a real keyboard
 ```
+
+When I push a version tag such as `v0.1.0`, GitHub builds the installer, installs it, plays it, updates over it and removes it, and only then publishes it.
 
 ## Licence
 

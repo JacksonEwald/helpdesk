@@ -23,6 +23,15 @@ A web request goes through the whole chain every time: is anything listening, wh
 2. If it doesn't have something, it says so plainly. It never ignores an option or makes up a result.
 3. No command touches the real computer.
 
+## The program around it
+
+The game is built into one page, `dist/helpdesk.html`. The program in `helpdesk/` shows that page in a Qt window, the way Datum is packaged:
+
+- **No internet.** The page is only allowed to load itself. Anything else is refused, and `NoInternet` stops whatever gets past that. Only **Check for updates** goes online, from Python, when you click it.
+- **Progress** is kept in the computer's normal place for program data, so it survives updates.
+- **The menus** (Game, View, Help) call into the game through `window.helpdesk` in `src/main.ts`.
+- **`--selftest`** plays a little of the real program with a real keyboard. GitHub runs it on the packaged program and on the installed one.
+
 ## Adding a ticket
 
 A ticket is a change to a healthy server, not a list of steps. Add one in `src/tickets/index.ts` with:

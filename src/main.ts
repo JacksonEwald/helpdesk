@@ -9,7 +9,8 @@ import { Desk, type Win } from './ui/windows.ts';
 import { Terminal } from './ui/terminal.ts';
 import { pages } from './ui/handbook.ts';
 
-const VERSION = '0.1.0';
+declare const __VERSION__: string;
+const VERSION = __VERSION__;
 interface Save { best: Record<string, number>; relaxed: boolean; seen: boolean; big: boolean }
 interface Msg { who: string; text: string; me?: boolean }
 interface Job { t: Ticket; m: Machine; seconds: number; hints: number; tries: number; chat: Msg[]; asked: Set<number>; fixed: boolean; notes: string; waiting: boolean; result?: { score: Score; cause: boolean; gaveUp: boolean } }
@@ -58,8 +59,6 @@ function drawBar() {
   clear(bar);
   const p = points(), next = RANKS.find(r => r[0] > p);
   bar.append(h('strong', { class: 'logo' }, h('b', {}, '>'), 'Helpdesk'), h('span', { class: 'now' }, job ? `${job.t.id}  ${job.t.subject}` : 'No ticket open'), timer,
-    h('label', { class: 'opt', title: 'No clock and no par time. Takes effect on the next score.' }, h('input', { type: 'checkbox', checked: save.relaxed, onchange: (e: Event) => { save.relaxed = (e.target as HTMLInputElement).checked; store(); tickTimer(); redraw('tickets'); } }), 'Relaxed'),
-    h('label', { class: 'opt' }, h('input', { type: 'checkbox', checked: save.big, onchange: (e: Event) => { save.big = (e.target as HTMLInputElement).checked; document.body.classList.toggle('big', save.big); store(); dispatchEvent(new Event('resize')); } }), 'Bigger text'),
     h('span', { class: 'rank', title: next ? `${next[0] - p} points to ${next[1]}` : 'Top rank' }, h('b', {}, rank(p)), ` ${p.toLocaleString('en')} pts`));
   tickTimer();
 }
@@ -161,15 +160,38 @@ const openHandbook = single('handbook', 'Handbook', { w: 780, h: 560, x: 120, y:
     h('article', { class: 'pane' }, h('h2', {}, p.title), ...p.blocks.map(b => (typeof b === 'string' ? h('p', {}, b) : 'list' in b ? h('ul', {}, ...b.list.map(x => h('li', {}, x))) : h('div', { class: 'cmd' }, h('code', {}, b.code), b.note && h('span', {}, b.note)))))));
 });
 
+// ---------------------------------------------------------------- Help > Answers
+const shown = new Set<string>(); let answerPick = '';
+const openAnswers = single('answers', 'Answers', { w: 760, h: 560, x: 140, y: 40 }, w => () => {
+  clear(w.body); const pane = h('article', { class: 'pane' });
+  const list = h('div', { class: 'side' }, ...tickets.map(t => h('button', { class: 'row' + (t.id === answerPick ? ' on' : ''), onclick: () => reveal(t) }, h('span', { class: 'row-top' }, h('b', {}, t.id), h('span', { class: 'lvl ' + t.level }, t.level)), h('span', { class: 'row-sub' }, t.subject), h('span', { class: 'row-id' }, job?.t === t && !job.result ? 'open now' : save.best[t.id] ? 'solved' : ''))));
+  const t = tickets.find(x => x.id === answerPick && shown.has(x.id));
+  if (!t) pane.append(h('h2', {}, 'Answers'), h('p', {}, 'Stuck, or finished and curious? Pick a ticket to see what was wrong and how to fix it.'), h('p', { class: 'note' }, "Seeing the answer to the ticket you're working on ends it with no points. You can play it again later."));
+  else { const a = t.answer; pane.append(h('h2', {}, t.subject), h('p', { class: 'meta' }, `${t.id}. The real cause: ${t.causes[t.right].toLowerCase()}.`)); for (const [k, v] of [['What happened', a.what], ['A good fix', a.fix], ['Worth remembering', a.learn], ['A report that works', a.report]]) pane.append(h('h3', {}, k), h('p', { class: k === 'A report that works' ? 'sample' : '' }, v)); }
+  w.body.append(h('div', { class: 'split' }, list, pane));
+});
+function reveal(t: Ticket) {
+  const show = () => { shown.add(t.id); answerPick = t.id; redraw('answers'); };
+  if (shown.has(t.id)) { show(); return; }
+  const mine = job?.t === t && !job.result;
+  confirmBox(`See the answer to ${t.id}?`, mine ? "You're working on this ticket. Seeing the answer ends it with no points. You can play it again later." : "This shows exactly what's wrong and how to fix it.", 'Show the answer', () => { if (mine) drop('giveup'); show(); openAnswers()?.focus(); });
+}
+
 // ---------------------------------------------------------------- start
 let last = performance.now();
 setInterval(() => { const now = performance.now(), dt = Math.min(2, (now - last) / 1000); last = now; if (!job) return; job.m.tick(dt); if (!job.fixed && !job.result) job.seconds += dt; tickTimer(); }, 1000);
-addEventListener('beforeunload', e => { if (job && !job.result) e.preventDefault(); });
 drawBar(); drawDock(); openTickets();
 if (!save.seen) {
   const d = h('dialog', { class: 'ask hello' }, h('h1', {}, h('b', {}, '>'), 'Helpdesk'), h('p', {}, 'Small companies depend on you. Something on their server breaks, they write to you, and you go in and fix it.'), h('p', {}, 'The server is pretend, so nothing you do can hurt a real computer. But it behaves like a real one, and the commands work the way they do for real.'), h('p', {}, 'Never used a terminal? Start with the Handbook.'),
     h('div', { class: 'acts' }, h('button', { class: 'go', onclick: () => d.close() }, 'Show me the tickets'), h('button', { onclick: () => { d.close(); openHandbook(); } }, 'Open the Handbook')), h('p', { class: 'note' }, `Version ${VERSION}. Made for a computer with a keyboard.`)) as HTMLDialogElement;
   d.addEventListener('close', () => { save.seen = true; store(); d.remove(); }); document.body.append(d); d.showModal();
 }
-// for the browser test only
-(window as any).__helpdesk = { get job() { return job; } };
+// What the menus in the app window call.
+const setBig = (on: boolean) => { save.big = on; document.body.classList.toggle('big', on); store(); drawBar(); dispatchEvent(new Event('resize')); };
+const setRelaxed = (on: boolean) => { save.relaxed = on; store(); drawBar(); redraw('tickets'); };
+const openers: Record<string, () => unknown> = { tickets: () => openTickets(), terminal: () => openTerminal(), handbook: () => openHandbook(), answers: () => openAnswers() };
+(window as any).helpdesk = {
+  open: (app: string) => { document.querySelector<HTMLDialogElement>('dialog.hello')?.close(); openers[app]?.(); },
+  busy: () => !!job && !job.result, settings: () => ({ big: save.big, relaxed: save.relaxed }), big: setBig, relaxed: setRelaxed,
+  version: VERSION, get job() { return job; }, take: (i: number) => take(tickets[i]),
+};
