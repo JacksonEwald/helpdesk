@@ -1,0 +1,21 @@
+{
+  "name": "helpdesk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5220",
+    "build": "tsc --noEmit && vite build && node scripts/single-file.mjs",
+    "test": "node --test tests/sim.test.ts tests/real.test.ts tests/tickets.test.ts",
+    "smoke": "node tests/smoke.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "playwright": "1.63",
+    "typescript": "^7.0.2",
+    "vite": "8.3.6"
+  },
+  "overrides": {
+    "rolldown": "1.2.16"
+  }
+}
