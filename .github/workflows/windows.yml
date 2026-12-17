@@ -10,9 +10,10 @@ permissions:
   contents: read
 
 jobs:
-  # The pretend server's tests compare the game's commands with real bash, so they run on Linux.
+  # The pretend server's tests compare the game's commands with real bash and GNU's
+  # tools, so they run on an Ubuntu that still has GNU coreutils.
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4

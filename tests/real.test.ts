@@ -142,7 +142,9 @@ ls -d sub
 du -s nothere
 `.trim().split('\n').map(l => l.replace('${"${X}"}', '${X}')).filter(l => !/readlink-missing|stat -missing|\$\(\(/.test(l));
 
-test('commands print the same as the real ones', () => {
+// The game copies GNU's tools, which most servers have. Newer Ubuntus use different ones.
+const gnu = /GNU coreutils/.test(spawnSync('ls', ['--version'], { encoding: 'utf8' }).stdout ?? '');
+test('commands print the same as the real ones', { skip: gnu ? false : 'this computer does not have GNU coreutils' }, () => {
   const me = userInfo().username, diff: string[] = [];
   for (const line of LINES) {
     const dir = mkdtempSync(join(tmpdir(), 'helpdesk-'));
