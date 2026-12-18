@@ -20,6 +20,179 @@ const base = { company: 'Quillfeather Books', url: DOMAIN, build: buildBookshop 
 
 export const tickets: Ticket[] = [
   {
+    ...base, id: 'QB-100', subject: 'Training day: the website shows an error', level: 'easy', tutorial: true, from: { name: 'Odette Vane', role: 'Owner' },
+    body: `Hello,
+
+Welcome to your first day looking after our server! Mara will show you around.
+
+Funny timing: the website has just started showing a page that says "502 Bad Gateway". I have no idea what that means.
+
+Odette`,
+    ask: [
+      { q: 'When did it start?', a: 'Only a few minutes ago. It was fine at opening time.' },
+      { q: 'Did anyone change anything?', a: 'Ilse was copying some photos onto the server this morning. She said she had to stop the shop for a minute.' },
+    ],
+    hints: [
+      "502 means the web server is fine, but the program behind it isn't answering. The README says which program that is.",
+      'Ask the system about it: systemctl status shop.',
+      "It isn't running. Start it with sudo systemctl start shop, then reload the website.",
+    ],
+    break(m) {
+      const t = m.now() - 6 * MIN;
+      m.log('sudo', 'sudo', 'ilse : TTY=pts/0 ; PWD=/home/ilse ; USER=root ; COMMAND=systemctl stop shop', { t: t - 1000 });
+      const n = m.journal.length; m.stop('shop'); for (const l of m.journal.slice(n)) l.t = t; m.services.get('shop')!.since = t;
+    },
+    check(m) {
+      const bad = shopWorks(m); if (bad) return { ok: false, says: bad.replace(" it can't connect to the shop at all", ' something odd') };
+      return { ok: true, says: 'It works again! That was quick. What happened?' };
+    },
+    causes: ['The web server had broken settings', 'The shop program had been stopped and never started again', 'The server was out of disk space', 'Someone attacked the website'], right: 1,
+    answer: {
+      what: 'Ilse stopped the shop program to copy some photos, and forgot to start it again. nginx was still answering visitors, but had nothing to pass them on to, so it showed 502 Bad Gateway.',
+      fix: 'sudo systemctl start shop, then check the website yourself.',
+      learn: "A 502 means look behind the web server. And when you stop something on purpose, start it again before you leave.",
+      report: "Hi Odette, the website is working again. The shop program had been stopped this morning while photos were being copied, and it wasn't started again afterwards. I've started it and checked the shop and the checkout myself. Nothing was lost.",
+    },
+  },
+  {
+    ...base, id: 'QB-104', subject: 'New opening hours on the website, please', level: 'easy', from: { name: 'Odette Vane', role: 'Owner' },
+    body: `Hello,
+
+Summer's over, so we're back to winter hours. The website still shows the summer ones, and two people turned up at 7 last night and found us closed.
+
+Could you change it to say exactly this, please?
+
+Open Monday to Saturday, 10:00 to 17:00. Closed on Sundays.
+
+Ilse set the website up, so I don't know where it's written. Sorry!
+
+Odette`,
+    ask: [
+      { q: 'Where do the hours show on the website?', a: 'At the bottom of every page, under the books.' },
+      { q: 'Who changed them last time?', a: 'Ilse did it in the spring. She said it was "just a little text file somewhere".' },
+      { q: 'Is anything else wrong with the website?', a: 'No, it works fine. Only the hours are wrong.' },
+    ],
+    hints: [
+      'Look at the bottom of the website in the Browser first, so you know exactly what to look for. The README in your home folder lists where things live.',
+      "Search for the words you can see on the website: sudo grep -ri 'summer' /opt /var/www. Be careful: not every file you find is used by the website.",
+      'The shop program shows /opt/shop/content/hours.txt. Edit it with sudo nano, save, and reload the website to check.',
+    ],
+    break(m) {
+      const f = m.disk.node('/opt/shop/content/hours.txt'); f.content = 'Summer hours: open every day, 9:00 to 20:00.\n'; f.mtime = m.now() - 152 * DAY;
+    },
+    check(m) {
+      const home = visit(m);
+      if (home?.status === 200 && home.page?.kind === 'home') {
+        const h = String(home.page.hours ?? '').replace(/\s+/g, ' ');
+        if (!h) return { ok: false, says: "Now there aren't any opening hours at the bottom of the website at all." };
+        if (/summer|20:00|9:00/i.test(h)) return { ok: false, says: `I just looked, and the bottom of the website still says: "${h}"` };
+        if (!/10:00/.test(h) || !/17:00/.test(h) || !/sunday/i.test(h)) return { ok: false, says: `It's changed, but it isn't quite what I sent you. It says: "${h}"` };
+      }
+      const bad = shopWorks(m); if (bad) return { ok: false, says: bad };
+      return { ok: true, says: 'Perfect, it says the winter hours now. Where was it hiding?' };
+    },
+    causes: ['The website was showing an old copy stored on people\'s phones', 'Nobody had changed the hours file the shop program reads since the summer', 'The database had the wrong hours in it', 'The web server was showing the old website from /var/www/html'], right: 1,
+    answer: {
+      what: "The hours at the bottom of the website come from /opt/shop/content/hours.txt, and nobody had changed it since the spring. There's also an old website in /var/www/html with even older hours, but nothing uses it any more.",
+      fix: 'sudo nano /opt/shop/content/hours.txt, put in the new hours, save with Ctrl+O, leave with Ctrl+X, and reload the website. The shop reads that file every time, so no restart is needed.',
+      learn: "Search for the words you can see, but check the file you change is the one really in use: change it, then look. The README is worth reading first. It said where the website's words live.",
+      report: "Hi Odette, the website now shows the winter hours: Monday to Saturday, 10:00 to 17:00, closed on Sundays. They're kept in a small text file on the server, and I've noted where, so next time it takes a minute. Nothing else was changed.",
+    },
+  },
+  {
+    ...base, id: 'QB-105', subject: 'Website broken since the power cut', level: 'easy', from: { name: 'Odette Vane', role: 'Owner' },
+    body: `Hi,
+
+We had a power cut on the high street earlier today, about an hour. Everything came back on: lights, the till, the internet.
+
+But the website just says "Sorry, something went wrong." The pages with the books on don't show at all.
+
+Is the server broken? It's in the cupboard and the lights on it are on.
+
+Odette`,
+    ask: [
+      { q: 'When did the power come back?', a: 'About forty minutes ago.' },
+      { q: 'Did the website work before the power cut?', a: 'Yes, perfectly. People were buying things last night.' },
+      { q: 'Has anyone changed anything on the server lately?', a: "Not that I know of. Ilse might have, she's the one who does those things.", who: 'Odette Vane' },
+      { q: 'Ilse, have you changed anything on the server?', a: "Not this week. A few weeks ago I tried moving the database to a new computer, then changed my mind. I put everything back the way it was, I'm sure.", who: 'Ilse Brandt' },
+    ],
+    hints: [
+      'The website answers, but with "something went wrong", so the web server and the shop program are running. What does the shop program need? Its log will tell you: journalctl -u shop.',
+      "Now look at that: systemctl status postgresql. Read the Loaded line too. What does it say about starting by itself?",
+      'Start it and make sure it starts by itself after a restart: sudo systemctl enable --now postgresql. To be really sure, sudo reboot and check again.',
+    ],
+    break(m) {
+      const weeks = m.now() - 19 * DAY;
+      m.log('sudo', 'sudo', 'ilse : TTY=pts/0 ; PWD=/home/ilse ; USER=root ; COMMAND=systemctl disable postgresql', { t: weeks });
+      m.log('postgresql', 'systemctl', 'Removed "/etc/systemd/system/multi-user.target.wants/postgresql.service".', { t: weeks + 400 });
+      m.log('sudo', 'sudo', 'ilse : TTY=pts/0 ; PWD=/home/ilse ; USER=root ; COMMAND=systemctl stop postgresql', { t: weeks + 30e3 });
+      m.log('sudo', 'sudo', 'ilse : TTY=pts/0 ; PWD=/home/ilse ; USER=root ; COMMAND=systemctl start postgresql', { t: weeks + 3 * HOUR });
+      m.services.get('postgresql')!.enabled = false;
+      m.reboot({ t: m.now() - 41 * MIN, powerCut: true });
+      for (let i = 0; i < 14; i++) visit(m, i % 3 ? '/' : `/book/${i % 8 + 1}`);
+    },
+    check(m) {
+      const bad = shopWorks(m); if (bad) return { ok: false, says: bad };
+      if (!m.services.get('postgresql')!.enabled) {
+        m.reboot();
+        return { ok: false, says: "It worked! Then Ilse said she'd restart the server, just to be sure it comes back after a power cut. It didn't: the website says \"Sorry, something went wrong\" again." };
+      }
+      return { ok: true, says: "It's working. Ilse even restarted the server to test it, and it came back by itself. What happened?" };
+    },
+    causes: ['The power cut damaged the server', "The database wasn't set to start by itself, so it stayed off after the power came back", 'The shop program had broken settings', 'The internet connection was down'], right: 1,
+    answer: {
+      what: "When Ilse tried moving the database a few weeks ago, she ran systemctl disable postgresql, so it wouldn't start by itself. Then she started it again by hand, which worked until the server next restarted. The power cut was the first restart since, so everything came back except the database.",
+      fix: 'sudo systemctl enable --now postgresql (or start it, and enable it). Then sudo reboot to prove it comes back by itself.',
+      learn: 'start and enable are different: start is now, enable is every time the server starts. systemctl status shows both: Active for now, and enabled or disabled on the Loaded line.',
+      report: "Hi Odette, the website is back, and the server wasn't damaged. One part, the database, wasn't set to start by itself, so it stayed off when the power came back. That setting was left over from some work a few weeks ago. I've switched it back, restarted the server to test it, and everything came back on its own. No orders were lost.",
+    },
+  },
+  {
+    ...base, id: 'QB-106', subject: "Website says we're closed??", level: 'easy', from: { name: 'Piet Aalders', role: 'Stockroom' },
+    body: `Hi,
+
+The website says "We're closed for maintenance. Back soon!" We are not closed, I'm standing in the shop.
+
+Odette's not in until this afternoon. Can you sort it out?
+
+Piet`,
+    ask: [
+      { q: 'Since when?', a: "No idea, I only looked this morning. A customer told me." },
+      { q: 'Did anyone work on the website lately?', a: 'Ilse was changing the book prices last night, I think. She sometimes works late.', who: 'Piet Aalders' },
+      { q: 'Ilse, did you do anything to the website last night?', a: "Yes, I put new prices in. I closed the website while I did it, so nobody bought anything at the old price. Did I not open it again? Oh no.", who: 'Ilse Brandt' },
+    ],
+    hints: [
+      'Something told the shop program to say it\'s closed. Look for what changed most recently: ls -lt /opt/shop, or sudo find /opt /etc -mtime -1 -type f.',
+      "Read the shop program's settings: sudo cat /opt/shop/config.env. Read the comments too.",
+      "Turn the setting off or remove that line with sudo nano. A program reads its settings when it starts, so then: sudo systemctl restart shop.",
+    ],
+    break(m) {
+      const d = new Date(m.now()); d.setDate(d.getDate() - 1); d.setHours(23, 40, 0, 0);
+      const t = d.getTime(), f = m.disk.node('/opt/shop/config.env');
+      m.log('sudo', 'sudo', 'ilse : TTY=pts/0 ; PWD=/home/ilse ; USER=root ; COMMAND=nano /opt/shop/config.env', { t: t - 60e3 });
+      f.content = CONFIG_ENV + '\n# Ilse: website closed while I update the prices. Turn this off when done!\nMAINTENANCE=on\n'; f.mtime = t - 20e3;
+      m.log('sudo', 'sudo', 'ilse : TTY=pts/0 ; PWD=/home/ilse ; USER=root ; COMMAND=systemctl restart shop', { t });
+      const n = m.journal.length; m.stop('shop'); m.start('shop', { t }); for (const l of m.journal.slice(n)) l.t = t; m.services.get('shop')!.since = t;
+      const books = m.db!.tables.get('books')!; for (const b of books.rows) b[3] = Math.round((Number(b[3]) + 1) * 100) / 100;
+      m.disk.plant('/home/ilse/.bash_history', 'sudo nano /opt/shop/config.env\nsudo systemctl restart shop\nsudo -u postgres psql -d shopdb\nexit\n', { mode: 0o600, own: 'ilse:ilse', age: m.now() - t - 30 * MIN });
+      for (let i = 0; i < 9; i++) visit(m, i % 3 ? '/' : `/book/${i % 8 + 1}`);
+    },
+    check(m) {
+      const home = visit(m);
+      if (home?.page?.kind === 'maintenance') return { ok: false, says: `I just looked again. It still says we're closed for maintenance.` };
+      const bad = shopWorks(m); if (bad) return { ok: false, says: bad };
+      if (/^\s*MAINTENANCE\s*=\s*["']?(on|true|yes|1)/im.test(m.disk.read('/opt/shop/config.env'))) return { ok: false, says: "It's open again, thanks! Ilse asked if the closed sign will come back next time the shop program restarts. Will it?" };
+      return { ok: true, says: "We're open again, and Ilse's new prices are there. Thank you! What was it?" };
+    },
+    causes: ['Someone hacked the website', 'Ilse closed the website while she changed the prices, and it was never opened again', 'The database was down', 'The server ran out of disk space'], right: 1,
+    answer: {
+      what: "Last night Ilse put MAINTENANCE=on in /opt/shop/config.env and restarted the shop program, so nobody could buy at the old prices while she changed them. She forgot to turn it off again. Her comment is still in the file.",
+      fix: 'Remove the MAINTENANCE line (or set it to off) with sudo nano /opt/shop/config.env, then sudo systemctl restart shop. Editing the file alone does nothing until the program restarts.',
+      learn: "When something changed by itself, look for what changed recently: ls -lt, find -mtime, and the sudo lines in the journal. People's comments in files are clues too.",
+      report: "Hi Piet, the website is open again. Ilse closed it last night so nobody could buy at the old prices while she updated them, and the closed sign was left on. I've switched it off and checked the new prices show and the checkout works. Nothing was lost.",
+    },
+  },
+  {
     ...base, id: 'QB-101', subject: 'The shop has disappeared!!', level: 'easy', from: { name: 'Odette Vane', role: 'Owner' },
     body: `Hello,
 

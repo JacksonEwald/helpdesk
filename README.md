@@ -4,7 +4,7 @@ A game where you fix a small company's broken server.
 
 A ticket comes in from someone who doesn't know what's wrong, only that something is. You open a terminal, look around, find the cause, fix it, and tell them what happened in plain words.
 
-**It's early.** Version 0.1.0 is the first playable one: one company and three tickets, from easy to medium.
+**It's early.** There's one company, a tutorial, and six tickets, from easy to medium.
 
 ## Why I'm making it
 
@@ -19,7 +19,7 @@ Behind the terminal is a small pretend Linux server with files, permissions, use
 - **If the game doesn't have something, it says so.** It never pretends.
 - **It's safe.** No real command ever runs, and it never touches your files or the network. You can even try `rm -rf`.
 
-There's a handbook inside for people who have never used a terminal, and a relaxed mode with no clock.
+Never used a terminal? A tutorial walks you through your first ticket step by step, and there's a handbook for when you're on your own. There's also a relaxed mode with no clock.
 
 It's a normal Windows program with its own window. It doesn't need the internet.
 

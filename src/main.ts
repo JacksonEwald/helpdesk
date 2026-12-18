@@ -11,16 +11,18 @@ import { pages } from './ui/handbook.ts';
 
 declare const __VERSION__: string;
 const VERSION = __VERSION__;
-interface Save { best: Record<string, number>; relaxed: boolean; seen: boolean; big: boolean }
+interface Save { best: Record<string, number>; relaxed: boolean; seen: boolean; big: boolean; news?: string }
 interface Msg { who: string; text: string; me?: boolean }
-interface Job { t: Ticket; m: Machine; seconds: number; hints: number; tries: number; chat: Msg[]; asked: Set<number>; fixed: boolean; notes: string; waiting: boolean; result?: { score: Score; cause: boolean; gaveUp: boolean } }
+interface Job { t: Ticket; m: Machine; seconds: number; hints: number; tries: number; chat: Msg[]; asked: Set<number>; lines: string[]; page: string; fixed: boolean; notes: string; waiting: boolean; result?: { score: Score; cause: boolean; gaveUp: boolean } }
 
 const KEY = 'helpdesk.save.1';
 const save: Save = { best: {}, relaxed: false, seen: false, big: false };
 try { Object.assign(save, JSON.parse(localStorage.getItem(KEY) ?? '{}')); } catch { /* private mode: play without saving */ }
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* same */ } };
 const points = () => Object.values(save.best).reduce((a, b) => a + b, 0);
-let job: Job | null = null, picked = tickets.find(t => !save.best[t.id])?.id ?? tickets[0].id;
+const real = tickets.filter(t => !t.tutorial), practice = tickets.find(t => t.tutorial)!;
+const firstUnsolved = () => real.find(t => !save.best[t.id])?.id ?? real[0].id;
+let job: Job | null = null, picked = firstUnsolved();
 
 // ---------------------------------------------------------------- the desktop
 const area = h('main', { class: 'desk' }), dock = h('nav', { class: 'dock', 'aria-label': 'Apps' }), bar = h('header', { class: 'top' }), toasts = h('div', { class: 'toasts', role: 'status' });
@@ -67,8 +69,9 @@ function tickTimer() { if (!job || job.result || save.relaxed) { timer.textConte
 // ---------------------------------------------------------------- working a ticket
 function take(t: Ticket) {
   for (const w of [...desk.wins]) if (['terminal', 'browser', 'messages', 'report'].includes(w.app)) w.close();
+  if (tut && !t.tutorial) { tut = null; coachBox.remove(); }
   const m = t.build(); t.break(m);
-  job = { t, m, seconds: 0, hints: 0, tries: 0, chat: [{ who: t.from.name, text: t.body }], asked: new Set(), fixed: false, notes: '', waiting: false };
+  job = { t, m, seconds: 0, hints: 0, tries: 0, chat: [{ who: t.from.name, text: t.body }], asked: new Set(), lines: [], page: '', fixed: false, notes: '', waiting: false };
   picked = t.id; drawBar(); redraw(); openBrowser(); openTerminal(); drawDock();
 }
 function drop(why: 'restart' | 'giveup') {
@@ -86,15 +89,17 @@ function tellClient() {
   }, 1500);
 }
 function finish(cause: number, report: string) {
-  const j = job!; const ok = cause === j.t.right, s = score({ level: j.t.level, seconds: j.seconds, hints: j.hints, cause: ok, report, relaxed: save.relaxed, tries: j.tries });
+  const j = job!; const ok = cause === j.t.right;
+  if (j.t.tutorial) { j.result = { score: { total: 0, lines: [['Practice ticket', 'no points']] }, cause: ok, gaveUp: false }; redraw(); coachCheck(); return; }
+  const s = score({ level: j.t.level, seconds: j.seconds, hints: j.hints, cause: ok, report, relaxed: save.relaxed, tries: j.tries });
   const was = rank(points()); j.result = { score: s, cause: ok, gaveUp: false }; save.best[j.t.id] = Math.max(save.best[j.t.id] ?? 0, s.total); store();
   drawBar(); redraw(); if (rank(points()) !== was) toast(`New rank: ${rank(points())}`);
 }
-function closeJob() { job = null; for (const w of [...desk.wins]) if (['terminal', 'browser', 'messages', 'report'].includes(w.app)) w.close(); picked = tickets.find(t => !save.best[t.id])?.id ?? tickets[0].id; unread.clear(); drawBar(); redraw(); openTickets(); drawDock(); }
+function closeJob() { if (tut) { tut = null; coachBox.remove(); } job = null; for (const w of [...desk.wins]) if (['terminal', 'browser', 'messages', 'report'].includes(w.app)) w.close(); picked = firstUnsolved(); unread.clear(); drawBar(); redraw(); openTickets(); drawDock(); }
 
 const openTickets = single('tickets', 'Tickets', { w: 820, h: 560, x: 40, y: 30 }, w => () => {
   clear(w.body); const list = h('div', { class: 'side', role: 'list' });
-  for (const t of tickets) list.append(h('button', { class: 'row' + (t.id === picked ? ' on' : ''), onclick: () => { picked = t.id; redraw('tickets'); } }, h('span', { class: 'row-top' }, h('b', {}, t.from.name), h('span', { class: 'lvl ' + t.level }, t.level)), h('span', { class: 'row-sub' }, t.subject), h('span', { class: 'row-id' }, t.id, job?.t === t && !job.result ? '  open now' : save.best[t.id] ? `  solved, ${save.best[t.id]} pts` : '')));
+  for (const t of real) list.append(h('button', { class: 'row' + (t.id === picked ? ' on' : ''), onclick: () => { picked = t.id; redraw('tickets'); } }, h('span', { class: 'row-top' }, h('b', {}, t.from.name), h('span', { class: 'lvl ' + t.level }, t.level)), h('span', { class: 'row-sub' }, t.subject), h('span', { class: 'row-id' }, t.id, job?.t === t && !job.result ? '  open now' : save.best[t.id] ? `  solved, ${save.best[t.id]} pts` : '')));
   list.append(h('p', { class: 'note' }, 'More tickets are on the way. This is an early version.'));
   const t = tickets.find(x => x.id === picked)!, mine = job?.t === t && !job.result, pane = h('article', { class: 'pane' }, h('h2', {}, t.subject), h('p', { class: 'meta' }, `${t.from.name}, ${t.from.role.toLowerCase()} at ${t.company}`), ...t.body.split('\n\n').map(p => h('p', {}, p.replace(/\n/g, ' '))));
   const acts = h('div', { class: 'acts' }); pane.append(acts);
@@ -118,12 +123,14 @@ const openBrowser = single('browser', 'Browser', { w: 620, h: 520, x: 50, y: 60 
     h('button', { type: 'button', 'aria-label': 'Back', title: 'Back', onclick: () => { const p = hist.pop(); if (p) { path = p; method = 'GET'; load(); } } }, '‹'), h('button', { type: 'button', 'aria-label': 'Reload', title: 'Reload', onclick: () => { if (method === 'POST') { path = '/'; method = 'GET'; } load(); } }, '⟳'), url), view);
   const load = () => {
     if (!job) return; url.value = `http://${job.t.url}${path}`; const r = job.m.request({ host: job.t.url, path, method, form, agent: 'Mozilla/5.0' }); view.className = 'web'; view.scrollTop = 0;
+    job.page = r?.page?.kind ?? (r ? 'other' : 'none'); setTimeout(coachCheck);
     if (!r) { view.classList.add('plain'); view.replaceChildren(h('div', { class: 'fail' }, h('h1', {}, "Can't connect"), h('p', {}, `${job.t.url} refused to connect. Nothing answered at that address.`), h('button', { onclick: load }, 'Try again'))); return; }
     const p = r.page ?? {}, link = (to: string, ...k: (Node | string)[]) => h('a', { href: '#', onclick: (e: Event) => { e.preventDefault(); go(to); } }, ...k), money = (n: unknown) => '$' + Number(n).toFixed(2);
-    const frame = (...k: (Node | string)[]) => h('div', { class: 'shop' }, h('div', { class: 'shop-head' }, link('/', String(p.name ?? 'Shop')), h('span', {}, 'New and second-hand, since 1987')), ...k);
+    const frame = (...k: (Node | string)[]) => h('div', { class: 'shop' }, h('div', { class: 'shop-head' }, link('/', String(p.name ?? 'Shop')), h('span', {}, 'New and second-hand, since 1987')), ...k, p.hours ? h('footer', { class: 'shop-foot' }, String(p.hours)) : null);
     if (p.kind === 'home') view.replaceChildren(frame(h('div', { class: 'books' }, ...p.books.map((b: any) => h('div', { class: 'book' }, h('div', { class: 'cover', style: `--h:${(Number(b.id) * 47) % 360}` }, String(b.title)), link('/book/' + b.id, String(b.title)), h('small', {}, String(b.author)), h('b', {}, money(b.price)))))));
     else if (p.kind === 'book') { const b = p.books[0]; view.replaceChildren(frame(h('div', { class: 'one' }, h('div', { class: 'cover', style: `--h:${(Number(b.id) * 47) % 360}` }, String(b.title)), h('div', {}, h('h1', {}, String(b.title)), h('p', {}, String(b.author)), h('p', {}, h('b', {}, money(b.price)), `  ${b.stock} in the shop`), h('button', { class: 'buy', onclick: () => go('/checkout', 'POST', { book: String(b.id) }) }, 'Buy this book'))))); }
     else if (p.kind === 'thanks') view.replaceChildren(frame(h('div', { class: 'fail' }, h('h1', {}, 'Thank you!'), h('p', {}, `Order ${p.order} is on its way.`), link('/', 'Back to the shop'))));
+    else if (p.kind === 'maintenance') view.replaceChildren(frame(h('div', { class: 'fail' }, h('h1', {}, "We're closed for maintenance"), h('p', {}, 'Back soon!'))));
     else if (p.kind === 'missing') view.replaceChildren(frame(h('div', { class: 'fail' }, h('h1', {}, 'Page not found'), link('/', 'Back to the shop'))));
     else { view.classList.add('plain'); const t = r.body.replace(/<title>.*?<\/title>/s, '').replace(/<[^>]+>/g, '').trim(); view.replaceChildren(h('div', { class: 'fail' + (p.kind === 'nginx' ? ' srv' : '') }, p.kind === 'nginx' ? h('h1', {}, `${p.status} ${p.title}`) : h('h1', {}, t || '(empty page)'), p.kind === 'nginx' && h('p', {}, 'nginx/1.24.0 (Ubuntu)'))); }
   };
@@ -164,7 +171,7 @@ const openHandbook = single('handbook', 'Handbook', { w: 780, h: 560, x: 120, y:
 const shown = new Set<string>(); let answerPick = '';
 const openAnswers = single('answers', 'Answers', { w: 760, h: 560, x: 140, y: 40 }, w => () => {
   clear(w.body); const pane = h('article', { class: 'pane' });
-  const list = h('div', { class: 'side' }, ...tickets.map(t => h('button', { class: 'row' + (t.id === answerPick ? ' on' : ''), onclick: () => reveal(t) }, h('span', { class: 'row-top' }, h('b', {}, t.id), h('span', { class: 'lvl ' + t.level }, t.level)), h('span', { class: 'row-sub' }, t.subject), h('span', { class: 'row-id' }, job?.t === t && !job.result ? 'open now' : save.best[t.id] ? 'solved' : ''))));
+  const list = h('div', { class: 'side' }, ...real.map(t => h('button', { class: 'row' + (t.id === answerPick ? ' on' : ''), onclick: () => reveal(t) }, h('span', { class: 'row-top' }, h('b', {}, t.id), h('span', { class: 'lvl ' + t.level }, t.level)), h('span', { class: 'row-sub' }, t.subject), h('span', { class: 'row-id' }, job?.t === t && !job.result ? 'open now' : save.best[t.id] ? 'solved' : ''))));
   const t = tickets.find(x => x.id === answerPick && shown.has(x.id));
   if (!t) pane.append(h('h2', {}, 'Answers'), h('p', {}, 'Stuck, or finished and curious? Pick a ticket to see what was wrong and how to fix it.'), h('p', { class: 'note' }, "Seeing the answer to the ticket you're working on ends it with no points. You can play it again later."));
   else { const a = t.answer; pane.append(h('h2', {}, t.subject), h('p', { class: 'meta' }, `${t.id}. The real cause: ${t.causes[t.right].toLowerCase()}.`)); for (const [k, v] of [['What happened', a.what], ['A good fix', a.fix], ['Worth remembering', a.learn], ['A report that works', a.report]]) pane.append(h('h3', {}, k), h('p', { class: k === 'A report that works' ? 'sample' : '' }, v)); }
@@ -177,21 +184,65 @@ function reveal(t: Ticket) {
   confirmBox(`See the answer to ${t.id}?`, mine ? "You're working on this ticket. Seeing the answer ends it with no points. You can play it again later." : "This shows exactly what's wrong and how to fix it.", 'Show the answer', () => { if (mine) drop('giveup'); show(); openAnswers()?.focus(); });
 }
 
+// ---------------------------------------------------------------- the tutorial: Mara shows you around
+interface Step { say: string; show?: string; next?: string; done?: (j: Job) => boolean }
+const ran = (j: Job, re: RegExp) => j.lines.some(l => re.test(l.trim()));
+const steps: Step[] = [
+  { say: "Hi, I'm Mara. I've looked after this server for years, and today I'll show you how I work. First, read Odette's ticket in the Tickets window.", next: "I've read it" },
+  { say: 'Always see the problem for yourself. The Browser shows the website the way customers see it. 502 Bad Gateway means the web server is answering, but the program behind it isn\'t.', next: 'Got it' },
+  { say: 'Now the Terminal. Click in it, type `ls` and press Enter. ls lists what\'s in the folder you\'re in.', show: 'ls', done: j => ran(j, /^ls\b/) },
+  { say: 'There\'s a README.txt. Read it with cat. Type `cat R` and press Tab: the terminal finishes the name for you. Then press Enter.', show: 'cat README.txt', done: j => ran(j, /^cat\s+.*README/) },
+  { say: 'The README says the website passes visitors on to a program called shop. Is it running? Ask the system: `systemctl status shop`', show: 'systemctl status shop', done: j => ran(j, /^systemctl\s+status\s+shop/) },
+  { say: '"inactive (dead)" means it isn\'t running. The lines underneath are its log. To read the whole log of a service: `journalctl -u shop`', show: 'journalctl -u shop', done: j => ran(j, /journalctl\b.*-u\s*shop/) },
+  { say: 'Someone stopped it this morning and never started it again. Start it. Services belong to the system, so you need sudo in front: `sudo systemctl start shop`', show: 'sudo systemctl start shop', done: j => j.m.isUp('shop') },
+  { say: "Never trust a fix you haven't checked yourself. Reload the website in the Browser with the ⟳ button.", done: j => j.page === 'home' },
+  { say: 'It works. Now tell Odette. In Messages, press "It\'s fixed. Can you try it?" She\'ll try it herself.', done: j => j.fixed },
+  { say: 'Last, close the ticket. Pick the real cause, and write Odette a few lines in plain words: is it working, what happened, and was anything lost?', done: j => !!j.result },
+  { say: "That's the job: see it, look, find the cause, fix it, check it, and explain it. Your real tickets are in the Tickets window. The Handbook (F1) has everything we did today. Good luck!", next: 'Finish' },
+];
+let tut: { step: number; small: boolean } | null = null;
+const coachBox = h('aside', { class: 'coach', 'aria-live': 'polite' });
+function startTutorial() {
+  const go = () => { tut = { step: 0, small: false }; take(practice); area.append(coachBox); drawCoach(); openTickets(); };
+  if (job && !job.result && !job.t.tutorial) confirmBox('Start the tutorial?', `You're working on "${job.t.subject}". That server will be thrown away.`, 'Start the tutorial', go); else go();
+}
+function endTutorial() { tut = null; coachBox.remove(); if (job?.t.tutorial) closeJob(); }
+function coachCheck() {
+  if (!tut || !job?.t.tutorial) return; let moved = false;
+  for (let s = steps[tut.step]; s?.done && s.done(job); s = steps[tut.step]) { tut.step++; moved = true; }
+  if (moved) { tut.small = false; drawCoach(); }
+}
+function drawCoach() {
+  if (!tut) return; const s = steps[tut.step], last = tut.step === steps.length - 1; clear(coachBox);
+  const text = h('p'); s.say.split(/`([^`]+)`/).forEach((x, i) => text.append(i % 2 ? h('code', {}, x) : x));
+  coachBox.classList.toggle('small', tut.small);
+  coachBox.append(h('header', {}, h('span', { class: 'face', 'aria-hidden': 'true' }, 'M'), h('b', {}, 'Mara'), h('small', {}, `${tut.step + 1} of ${steps.length}`), h('button', { class: 'quiet', title: tut.small ? 'Show' : 'Make smaller', onclick: () => { tut!.small = !tut!.small; drawCoach(); } }, tut.small ? 'Show' : '–')), text);
+  const acts = h('div', { class: 'acts' });
+  if (s.next) acts.append(h('button', { class: 'go', onclick: () => { if (last) endTutorial(); else { tut!.step++; drawCoach(); coachCheck(); } } }, s.next));
+  if (s.show) acts.append(h('button', { onclick: () => { const w = desk.wins.filter(x => x.app === 'terminal').sort((a, b) => Number(b.el.style.zIndex) - Number(a.el.style.zIndex))[0] ?? openTerminal(); if (!w) return; w.focus(); const i = w.el.querySelector<HTMLTextAreaElement>('.term-in')!; i.value = s.show!; i.focus(); } }, 'Show me'));
+  if (!last) acts.append(h('button', { class: 'quiet', onclick: () => confirmBox('Leave the tutorial?', 'You can play it again any time from Help → Tutorial.', 'Leave it', endTutorial) }, 'Leave the tutorial'));
+  coachBox.append(acts);
+}
+Terminal.onRun = line => { if (job) { job.lines.push(line); setTimeout(coachCheck); } };
+setInterval(coachCheck, 1000);
+
 // ---------------------------------------------------------------- start
 let last = performance.now();
 setInterval(() => { const now = performance.now(), dt = Math.min(2, (now - last) / 1000); last = now; if (!job) return; job.m.tick(dt); if (!job.fixed && !job.result) job.seconds += dt; tickTimer(); }, 1000);
 drawBar(); drawDock(); openTickets();
+if (save.seen && save.news !== '0.2.0') { save.news = '0.2.0'; store(); setTimeout(() => toast('New: a tutorial with Mara (Help → Tutorial), and three new easy tickets.', startTutorial), 800); }
 if (!save.seen) {
-  const d = h('dialog', { class: 'ask hello' }, h('h1', {}, h('b', {}, '>'), 'Helpdesk'), h('p', {}, 'Small companies depend on you. Something on their server breaks, they write to you, and you go in and fix it.'), h('p', {}, 'The server is pretend, so nothing you do can hurt a real computer. But it behaves like a real one, and the commands work the way they do for real.'), h('p', {}, 'Never used a terminal? Start with the Handbook.'),
-    h('div', { class: 'acts' }, h('button', { class: 'go', onclick: () => d.close() }, 'Show me the tickets'), h('button', { onclick: () => { d.close(); openHandbook(); } }, 'Open the Handbook')), h('p', { class: 'note' }, `Version ${VERSION}. Made for a computer with a keyboard.`)) as HTMLDialogElement;
+  save.news = '0.2.0';
+  const d = h('dialog', { class: 'ask hello' }, h('h1', {}, h('b', {}, '>'), 'Helpdesk'), h('p', {}, 'Small companies depend on you. Something on their server breaks, they write to you, and you go in and fix it.'), h('p', {}, 'The server is pretend, so nothing you do can hurt a real computer. But it behaves like a real one, and the commands work the way they do for real.'), h('p', {}, 'New to this? The tutorial takes about ten minutes. Mara, who has looked after this server for years, shows you how it\'s done.'),
+    h('div', { class: 'acts' }, h('button', { class: 'go', onclick: () => { d.close(); startTutorial(); } }, 'Start the tutorial'), h('button', { onclick: () => d.close() }, 'Skip it, show me the tickets')), h('p', { class: 'note' }, `Version ${VERSION}. Made for a computer with a keyboard.`)) as HTMLDialogElement;
   d.addEventListener('close', () => { save.seen = true; store(); d.remove(); }); document.body.append(d); d.showModal();
 }
 // What the menus in the app window call.
 const setBig = (on: boolean) => { save.big = on; document.body.classList.toggle('big', on); store(); drawBar(); dispatchEvent(new Event('resize')); };
 const setRelaxed = (on: boolean) => { save.relaxed = on; store(); drawBar(); redraw('tickets'); };
-const openers: Record<string, () => unknown> = { tickets: () => openTickets(), terminal: () => openTerminal(), handbook: () => openHandbook(), answers: () => openAnswers() };
+const openers: Record<string, () => unknown> = { tutorial: () => startTutorial(), tickets: () => openTickets(), terminal: () => openTerminal(), handbook: () => openHandbook(), answers: () => openAnswers() };
 (window as any).helpdesk = {
   open: (app: string) => { document.querySelector<HTMLDialogElement>('dialog.hello')?.close(); openers[app]?.(); },
   busy: () => !!job && !job.result, settings: () => ({ big: save.big, relaxed: save.relaxed }), big: setBig, relaxed: setRelaxed,
-  version: VERSION, get job() { return job; }, take: (i: number) => take(tickets[i]),
+  version: VERSION, get job() { return job; }, take: (id: string) => take(tickets.find(t => t.id === id)!),
 };

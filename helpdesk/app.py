@@ -135,6 +135,7 @@ class Window(QMainWindow):
         add(view, "Full screen", self._full_screen, "F11")
 
         help_ = bar.addMenu("&Help")
+        add(help_, "Tutorial", lambda: self.game("helpdesk.open('tutorial')"))
         add(help_, "Handbook", lambda: self.game("helpdesk.open('handbook')"), "F1")
         add(help_, "Answers...", lambda: self.game("helpdesk.open('answers')"))
         help_.addSeparator()

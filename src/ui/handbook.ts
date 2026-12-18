@@ -21,9 +21,10 @@ export const pages: { title: string; blocks: Block[] }[] = [
   ] },
   { title: 'Is it running?', blocks: [
     'Programs that run in the background are called services. A website usually needs several, and each one leans on the next.',
-    { code: 'systemctl --failed', note: 'anything that has fallen over' }, { code: 'systemctl status nginx', note: 'one service, with its last few log lines' }, { code: 'sudo systemctl restart nginx', note: 'stop it and start it' },
+    { code: 'systemctl --failed', note: 'anything that has fallen over' }, { code: 'systemctl status nginx', note: 'one service, with its last few log lines' }, { code: 'sudo systemctl restart nginx', note: 'stop it and start it' }, { code: 'sudo systemctl enable nginx', note: 'start it by itself whenever the server starts' },
     'If a service won\'t start, the reason is nearly always written in its log. Starting it again and again doesn\'t help until you\'ve read it.',
     'A program reads its settings when it starts. If you change them, restart it, or reload it if it can do that.',
+    'Running now and starting by itself are different things. systemctl status shows both: Active is now, and the Loaded line says enabled or disabled. sudo reboot restarts the whole server, so you can check everything really comes back.',
   ] },
   { title: 'Reading logs', blocks: [
     'Logs are where programs write down what happened. Start from the time the client noticed, and look for the first thing that went wrong. Later errors are often just echoes of it.',

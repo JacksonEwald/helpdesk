@@ -11,5 +11,7 @@ export interface Ticket {
   /** Is it really fixed? If not, what the client sees. Never says what's wrong, only what they notice. */
   check(m: Machine): { ok: boolean; says: string };
   causes: string[]; right: number;
+  /** The practice ticket the tutorial uses. Not in the list, no points. */
+  tutorial?: boolean;
   answer: { what: string; fix: string; learn: string; report: string };
 }

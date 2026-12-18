@@ -24,6 +24,7 @@ server {
     }
 }
 `;
+export const HOURS = 'Open Monday to Saturday, 10:00 to 17:00. Closed on Sundays.\n';
 export const CONFIG_ENV = `# Settings for the shop program. Restart it after a change: systemctl restart shop
 PORT=3000
 DATABASE_URL=postgres://shop:lantern-otter-41@localhost:5432/shopdb
@@ -54,23 +55,26 @@ function shop(m: Machine, r: Request): Response {
   if (why) return oops('cannot reach the database', why);
   const q = (sql: string) => { const x = m.db!.run(sql, url![1]); if (x.error) throw new Error(x.error.replace(/^ERROR:\s+/, '').split('\n')[0]); return x; };
   const name = String(s.mem.env.SHOP_NAME ?? 'Shop');
+  // The opening hours at the bottom of every page. The shop reads the file each time, so a change shows straight away.
+  let hours = ''; try { hours = m.disk.read('/opt/shop/content/hours.txt', m.cred('shop')).trim(); } catch { /* no hours shown */ }
+  if (/^(on|true|yes|1)$/i.test(String(s.mem.env.MAINTENANCE ?? ''))) return reply(503, `<h1>${name}</h1>\n<p>We're closed for maintenance. Back soon!</p>`, { kind: 'maintenance', name, hours });
   try {
     const one = /^\/book\/(\d+)$/.exec(r.path);
     if (r.path === '/' || one) {
       const rows = q(`SELECT id, title, author, price, stock FROM books ${one ? `WHERE id = ${one[1]}` : 'ORDER BY id'}`).rows!;
       if (one && !rows.length) return reply(404, '<h1>No such book</h1>', { kind: 'missing', name });
       const books = rows.map(b => ({ id: b[0], title: b[1], author: b[2], price: b[3], stock: b[4] }));
-      return reply(200, `<h1>${name}</h1>\n<ul>\n${books.map(b => `  <li>${b.title}, ${b.author}: $${Number(b.price).toFixed(2)}</li>`).join('\n')}\n</ul>`, { kind: one ? 'book' : 'home', name, books });
+      return reply(200, `<h1>${name}</h1>\n<ul>\n${books.map(b => `  <li>${b.title}, ${b.author}: $${Number(b.price).toFixed(2)}</li>`).join('\n')}\n</ul>${hours ? `\n<footer>${hours}</footer>` : ''}`, { kind: one ? 'book' : 'home', name, books, hours });
     }
     if (r.path === '/checkout' && r.method === 'POST') {
       const id = Number(r.form?.book ?? 1), b = q(`SELECT price FROM books WHERE id = ${id || 0}`).rows![0];
       if (!b) return reply(400, '<h1>No such book</h1>', { kind: 'missing', name });
       q(`INSERT INTO orders (customer_id, book_id, qty, total, status, placed_at) VALUES (1, ${id}, 1, ${b[0]}, 'paid', '${fmt.ymd(m.now())} ${fmt.hms(m.now())}')`);
       const n = q('SELECT max(id) FROM orders').rows![0][0];
-      return reply(201, `<h1>Thank you! Order ${n} is on its way.</h1>`, { kind: 'thanks', name, order: n });
+      return reply(201, `<h1>Thank you! Order ${n} is on its way.</h1>`, { kind: 'thanks', name, order: n, hours });
     }
   } catch (e) { return oops(r.path === '/checkout' ? 'checkout failed' : 'page failed', (e as Error).message); }
-  return reply(404, '<h1>Page not found</h1>', { kind: 'missing', name });
+  return reply(404, '<h1>Page not found</h1>', { kind: 'missing', name, hours });
 }
 function web(m: Machine, r: Request): Response | null {
   const on = m.listening().filter(p => p.port === r.port && (r.agent?.startsWith('curl') || p.addr === '0.0.0.0'))[0];
@@ -116,6 +120,7 @@ export function buildBookshop(now?: () => number): Machine {
 
 Website      nginx (port 80), passes visitors on to the shop program
 Shop program "shop" service, port 3000, lives in /opt/shop
+Words on the site /opt/shop/content
 Database     PostgreSQL, the database is called shopdb
 Backups      every night, into /var/backups/shop
 Logs         /var/log, or use journalctl
@@ -133,6 +138,8 @@ You have sudo. Please be careful with it.
 
   // ---- the shop program
   d.plantDir('/opt/shop', { own: 'shop:shop', mode: 0o755 }); d.plant('/opt/shop/config.env', CONFIG_ENV, { mode: 0o640, own: 'shop:shop', age: 90 * DAY }); d.plant('/opt/shop/server.js', '// The shop program. (The game doesn\'t show its code. The problem is never in here.)\n', { own: 'shop:shop', age: 90 * DAY }); d.plant('/opt/shop/node_modules/packages', '\x7fELF', { own: 'shop:shop', bulk: 182 * MB, age: 90 * DAY }); d.plantDir('/opt/shop/node_modules', { own: 'shop:shop' });
+  d.plantDir('/opt/shop/content', { own: 'shop:shop', mode: 0o755 }); d.plant('/opt/shop/content/hours.txt', HOURS, { own: 'shop:shop', age: 60 * DAY });
+  d.plant('/var/www/html/index.html', '<!-- The old website, from before the shop program. Nothing uses this any more. -->\n<h1>Quillfeather Books</h1>\n<p>Open every day, 9:00 to 18:00.</p>\n', { age: 900 * DAY });
   d.plantDir('/var/log/shop', { own: 'shop:adm', mode: 0o755 });
   d.plant('/var/log/shop/app.log', Array.from({ length: 40 }, (_, i) => `${new Date(t0 - DAY - (40 - i) * 9 * MIN).toISOString().slice(0, 19)}Z INFO  GET ${i % 4 ? '/' : `/book/${i % 8 + 1}`} 200\n`).join(''), { mode: 0o640, own: 'shop:adm', age: DAY, bulk: 6 * MB });
 

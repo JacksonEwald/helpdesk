@@ -5,6 +5,8 @@ import type { Machine } from '../sim/machine.ts';
 import type { Win } from './windows.ts';
 
 export class Terminal {
+  /** Told about every command line you run. The tutorial listens. */
+  static onRun: ((line: string) => void) | null = null;
   sh: Shell; win: Win; private log = h('div', { class: 'term-log' }); private line = h('div', { class: 'term-line' }); private ps = h('span', { class: 'term-ps' });
   private input = h('textarea', { class: 'term-in', rows: 1, spellcheck: false, autocapitalize: 'off', autocomplete: 'off', 'aria-label': 'Terminal command line' }) as HTMLTextAreaElement;
   private screen = h('div', { class: 'term' }); private at = 0; private draft = ''; private follow: number | null = null; private sql: Extract<TtyAsk, { kind: 'psql' }> | null = null; private sqlBuf = ''; private closed = false; private lastTab = 0;
@@ -44,6 +46,7 @@ export class Terminal {
     this.at = this.sh.history.length; this.draft = '';
     let ask: TtyAsk | null = null;
     this.sh.exec(text, { out: s => this.print(s), err: s => this.print(s), ask: a => { ask = a; } });
+    Terminal.onRun?.(text);
     const last = this.log.lastChild; if (last && !last.textContent!.endsWith('\n')) this.log.append('\n');
     this.prompt(); if (ask) this.ask(ask);
   }

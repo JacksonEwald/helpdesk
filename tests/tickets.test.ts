@@ -40,4 +40,33 @@ test('QB-103', () => {
   play('QB-103', [`sudo -u postgres psql -c "ALTER ROLE backup PASSWORD 'paper-comet-77'"`], true); play('QB-103', [put, 'sudo rm /etc/cron.d/shop-backup'], false, /new file/); play('QB-103', [put, 'sudo systemctl stop shop'], false, /website/);
   play('QB-103', [put, 'sudo systemctl stop cron'], false);
 });
+test('QB-100 (the tutorial)', () => {
+  play('QB-100', ['systemctl start shop'], false); play('QB-100', ['sudo systemctl start shop'], true); play('QB-100', ['sudo systemctl restart shop'], true);
+});
+test('QB-104', () => {
+  const f = '/opt/shop/content/hours.txt', right = "echo 'Open Monday to Saturday, 10:00 to 17:00. Closed on Sundays.' | sudo tee ";
+  const g = open('QB-104'); assert.match(g.run('cat ~/README.txt').out, /content/); assert.match(g.run('curl -s http://localhost').out, /Summer hours/);
+  play('QB-104', [right + f], true); play('QB-104', [`echo 'Mon-Sat 10:00-17:00, closed Sunday' | sudo tee ${f}`], true);
+  play('QB-104', [right + '/var/www/html/index.html'], false, /still says/); play('QB-104', [`sudo rm ${f}`], false, /any opening hours/);
+  play('QB-104', [`sudo sed -i 's/9:00/10:00/' ${f}`], false, /still says/); play('QB-104', [`echo 'Open soon' | sudo tee ${f}`], false, /quite/);
+  play('QB-104', [`sudo truncate -s 0 ${f}`], false); play('QB-104', [right + f, `sudo chmod 600 ${f}`, `sudo chown root:root ${f}`], false, /any opening hours/);
+});
+test('QB-105', () => {
+  const g = open('QB-105'); assert.match(g.run('journalctl -u shop -n 2').out, /database/); assert.match(g.run('systemctl status postgresql').out, /disabled/); assert.match(g.run('uptime').out, /up\s+0:4/);
+  play('QB-105', ['sudo systemctl start postgresql'], false, /restart the server/); play('QB-105', ['sudo systemctl enable postgresql'], false); play('QB-105', ['sudo reboot'], false);
+  play('QB-105', ['sudo systemctl enable --now postgresql'], true); play('QB-105', ['sudo systemctl start postgresql', 'sudo systemctl enable postgresql'], true); play('QB-105', ['sudo systemctl enable postgresql', 'sudo reboot'], true);
+  // the half-fix really restarts the server, and the site really breaks again
+  const h = open('QB-105'); h.run('sudo systemctl start postgresql'); h.t.check(h.m); assert.equal(h.m.isUp('postgresql'), false); assert.equal(h.m.isUp('shop'), true);
+});
+test('QB-106', () => {
+  const f = '/opt/shop/config.env', re = 'sudo systemctl restart shop';
+  const g = open('QB-106'); assert.match(g.run(`sudo cat ${f}`).out, /MAINTENANCE=on/); assert.match(g.run('sudo find /opt -mtime -1 -type f').out, /config.env/);
+  play('QB-106', [`sudo sed -i '/MAINTENANCE/d' ${f}`], false, /still says/); play('QB-106', [re], false, /still says/);
+  play('QB-106', [`sudo sed -i '/MAINTENANCE/d' ${f}`, re], true); play('QB-106', [`sudo sed -i 's/MAINTENANCE=on/MAINTENANCE=off/' ${f}`, re], true);
+  play('QB-106', [`sudo rm ${f}`, re], false); play('QB-106', [`sudo sed -i 's/^MAINTENANCE/# MAINTENANCE/' ${f}`, re], true);
+});
+test('reboot', () => {
+  const g = open('QB-101'); assert.match(g.run('reboot').err, /sudo/); assert.match(g.run('shutdown now').err, /won't turn the server off/);
+  g.run(`sudo sed -i 's/25m/25m;/' ${site}`); g.run('sudo reboot'); assert.equal(g.m.isUp('nginx'), true); assert.match(g.run('uptime').out, /up\s+0:00/); assert.equal(g.t.check(g.m).ok, true);
+});
 test('points', () => { const o = { level: 'easy' as const, seconds: 60, hints: 0, cause: true, report: '', relaxed: false, tries: 1 }; assert.equal(score(o).total, 500); assert.equal(score({ ...o, hints: 2 }).total, 350); assert.ok(score({ ...o, seconds: 9999 }).total >= 250); });

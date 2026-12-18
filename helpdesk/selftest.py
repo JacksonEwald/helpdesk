@@ -63,10 +63,41 @@ def run(app, window, folder) -> int:
         check("the game loads", wait(lambda: js("!!window.helpdesk"), 60))
         check(f"it is version {__version__}", js("helpdesk.version") == __version__)
         check("the welcome shows the first time", js("!!document.querySelector('dialog.hello')") or js("localStorage.length > 0"))
-        menu("Game", "Tickets")
-        check("there are three tickets", js("document.querySelectorAll('.app-tickets .side .row').length") == 3)
+        check("the welcome offers the tutorial", js("!!document.querySelector('dialog.hello')") is False or "tutorial" in text("dialog.hello").lower())
+        menu("Help", "Tutorial")
+        check("Help > Tutorial starts Mara's tutorial", wait(lambda: "Mara" in text(".coach")))
 
-        js("helpdesk.take(0)")
+        def coach_says(words):
+            return wait(lambda: words in text(".coach"), 10)
+
+        def click(selector, label):
+            js(f"[...document.querySelectorAll({json.dumps(selector)})].find(b => b.textContent.includes({json.dumps(label)})).click()")
+            QTest.qWait(200)
+
+        click(".coach button", "I've read it")
+        click(".coach button", "Got it")
+        for line, next_words in (("ls", "README.txt"), ("cat README.txt", "systemctl status shop"), ("systemctl status shop", "journalctl -u shop"),
+                                 ("journalctl -u shop", "sudo systemctl start shop"), ("sudo systemctl start shop", "Reload the website")):
+            type_line(line)
+            check(f"the tutorial moves on after: {line}", coach_says(next_words))
+        js("document.querySelector('.app-browser button[aria-label=Reload]').click()")
+        check("reloading the website moves it on", coach_says("tell Odette"))
+        click(".dock button", "Messages")
+        click(".app-messages .asks button", "It's fixed")
+        check("telling Odette moves it on", coach_says("close the ticket"))
+        check("the report opens", wait(lambda: js("!!document.querySelector('.causes input')"), 10))
+        js("document.querySelectorAll('.causes input')[1].click()")
+        js("(() => { const t = document.querySelector('.app-report .notes'); t.value = 'Hi Odette, it works again. The shop program was stopped this morning and not started again. I started it. Nothing was lost.'; t.dispatchEvent(new Event('input')); })()")
+        click(".app-report button", "Close the ticket")
+        check("closing the ticket finishes the tutorial", coach_says("Good luck"))
+        click(".coach button", "Finish")
+        check("Finish closes Mara's panel", not js("!!document.querySelector('.coach')"))
+        check("the tutorial gives no points", "QB-100" not in (js("localStorage.getItem('helpdesk.save.1')") or ""))
+
+        menu("Game", "Tickets")
+        check("there are six tickets", js("document.querySelectorAll('.app-tickets .side .row').length") == 6)
+
+        js("helpdesk.take('QB-101')")
         check("a terminal opens", wait(lambda: js("!!document.querySelector('.app-terminal .term-in')")))
         type_line("systemctl status nginx")
         check("typing a command works", "failed" in text(".app-terminal.front .term"))
@@ -76,7 +107,7 @@ def run(app, window, folder) -> int:
 
         menu("Help", "Answers...")
         check("Help > Answers opens", wait(lambda: js("!!document.querySelector('.app-answers')")))
-        js("document.querySelector('.app-answers .side .row').click()")
+        js("[...document.querySelectorAll('.app-answers .side .row')].find(r => r.textContent.includes('QB-101')).click()")
         check("it warns before showing an answer", wait(lambda: js("!!document.querySelector('dialog.ask[open]')")))
         js("[...document.querySelectorAll('dialog.ask button')].find(b => b.textContent === 'Show the answer').click()")
         check("the answer shows", wait(lambda: "What happened" in text(".app-answers")))

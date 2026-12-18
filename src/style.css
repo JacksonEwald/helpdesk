@@ -52,3 +52,10 @@ h1, h2, h3, p { margin: 0; text-wrap: pretty; } h2 { font-size: 1.4em; line-heig
 @media (max-width: 760px) { .win { left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; border-radius: 0; } .app span, .opt, .now { display: none; } .rank { margin-left: auto; } .split { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } .split:has(.thin) { grid-template-columns: 1fr; } .side { max-height: 190px; border-right: 0; border-bottom: 1px solid var(--line); } }
 @media (prefers-reduced-motion: no-preference) { .toast { animation: in .18s ease-out; } @keyframes in { from { opacity: 0; transform: translateY(-6px); } } }
 * { scrollbar-color: #3a4d58 transparent; }
+
+.shop-foot { margin: 6px 22px 22px; padding-top: 12px; border-top: 1px solid #d9cdbb; color: #6d5e55; }
+/* Mara, the tutorial coach */
+.coach { position: absolute; left: 14px; bottom: 14px; z-index: 9000; width: min(380px, calc(100% - 28px)); background: var(--panel); border: 1px solid var(--amber); border-radius: 11px; box-shadow: 0 14px 40px #000b; padding: 14px 16px; display: grid; gap: 10px; }
+.coach header { display: flex; align-items: center; gap: 10px; } .coach .face { width: 34px; height: 34px; border-radius: 50%; background: #2c4a5c; display: grid; place-items: center; font-weight: 700; color: var(--amber); flex: none; }
+.coach header b { flex: 1; } .coach header small { color: var(--soft); } .coach p { margin: 0; } .coach code { font-family: var(--mono); background: var(--term); padding: 1px 6px; border-radius: 4px; }
+.coach .acts { margin-top: 0; } .coach .acts button { padding: 5px 12px; } .coach.small > :not(header) { display: none; } .coach .done { color: var(--green); }

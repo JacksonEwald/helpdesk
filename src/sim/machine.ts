@@ -134,6 +134,16 @@ export class Machine {
       this.log(name, 'systemd', `Stopped ${name}.service - ${s.desc}.`);
     }
   }
+  /** Turn it off and on again. Only enabled services start by themselves. A power cut skips the tidy shutdown. */
+  reboot(o: { t?: number; powerCut?: boolean } = {}) {
+    const t = o.t ?? this.now();
+    if (!o.powerCut) this.log('systemd', 'systemd', 'Stopping all services for a reboot.', { t });
+    for (const s of this.services.values()) { s.down?.(this, s); this.release(s); if (s.active === 'active' || s.active === 'failed') { s.active = 'inactive'; s.since = t; } }
+    this.disk.held.clear();
+    this.boot = t;
+    this.log('kernel', 'kernel', `Linux version 6.8.0-50-generic, booting ${this.hostname}`, { t, pid: 0 });
+    for (const s of this.services.values()) if (s.enabled) this.start(s.name, { t: t + 4000 });
+  }
   private release(s: Service) { for (const [k, h] of this.disk.held) if (h.pid === s.pid) this.disk.held.delete(k); }
   /** A running service opens a log file and keeps it open. */
   open(s: Service, path: string, mode = 0o640, own?: string): Inode {
