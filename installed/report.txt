@@ -1,0 +1,33 @@
+PASS  the game loads
+PASS  it is version 0.2.0
+PASS  the welcome shows the first time
+PASS  the welcome offers the tutorial
+PASS  Help > Tutorial starts Mara's tutorial
+PASS  the tutorial moves on after: ls
+PASS  the tutorial moves on after: cat README.txt
+PASS  the tutorial moves on after: systemctl status shop
+PASS  the tutorial moves on after: journalctl -u shop
+PASS  the tutorial moves on after: sudo systemctl start shop
+PASS  reloading the website moves it on
+PASS  telling Odette moves it on
+PASS  the report opens
+PASS  closing the ticket finishes the tutorial
+PASS  Finish closes Mara's panel
+PASS  the tutorial gives no points
+PASS  there are six tickets
+PASS  a terminal opens
+PASS  typing a command works
+PASS  the browser can't reach the broken shop
+PASS  the game knows a ticket is open
+PASS  Help > Answers opens
+PASS  it warns before showing an answer
+PASS  the answer shows
+PASS  looking ends that ticket with no points
+PASS  View > Bigger text works
+PASS  progress is saved
+PASS  progress is kept on disk
+PASS  the handbook opens
+PASS  windows fit inside when Helpdesk gets small
+PASS  they grow back when it gets big again
+PASS  the game can't reach the internet
+PASS  no errors in the game: 

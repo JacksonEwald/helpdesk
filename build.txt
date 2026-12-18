@@ -1,0 +1,6 @@
+tag: v0.2.0
+commit: 21ea86bf72ff40cbfc08e22f7f9b533f2bfa57b6
+build: success
+publish: success
+total 128520
+-rw-r--r-- 1 runner runner 131601483 Dec 18 00:14 Helpdesk-0.2.0-setup.exe
